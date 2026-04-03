@@ -1,0 +1,158 @@
+# ============================================================
+# .github/workflows/pipeline-testes.yml
+# Pipeline de CI/CD para execução automática dos testes
+# Executa a cada push/PR na branch main e develop
+# ============================================================
+
+name: 🧪 Pipeline de Testes — Restful Booker API
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+  # Permite execução manual pelo painel do GitHub Actions
+  workflow_dispatch:
+    inputs:
+      marcador:
+        description: 'Marcador de testes para execução seletiva (ex: smoke, e2e, auth)'
+        required: false
+        default: ''
+
+# Evita execuções paralelas no mesmo branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes-automatizados:
+    name: 🔬 Executar Testes Automatizados
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      # Não cancela outros jobs em caso de falha
+      fail-fast: false
+
+    steps:
+      # ----------------------------------------------------------
+      # 1. Checkout do código fonte
+      # ----------------------------------------------------------
+      - name: 📥 Checkout do repositório
+        uses: actions/checkout@v4
+
+      # ----------------------------------------------------------
+      # 2. Configuração do Python
+      # ----------------------------------------------------------
+      - name: 🐍 Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      # ----------------------------------------------------------
+      # 3. Instalação das dependências
+      # ----------------------------------------------------------
+      - name: 📦 Instalar dependências do projeto
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # ----------------------------------------------------------
+      # 4. Configuração das variáveis de ambiente
+      # ----------------------------------------------------------
+      - name: ⚙️ Configurar variáveis de ambiente
+        run: |
+          echo "URL_BASE=${{ vars.URL_BASE || 'https://restful-booker.herokuapp.com' }}" >> .env
+          echo "USUARIO_ADMIN=${{ secrets.USUARIO_ADMIN || 'admin' }}" >> .env
+          echo "SENHA_ADMIN=${{ secrets.SENHA_ADMIN || 'password123' }}" >> .env
+          echo "AMBIENTE=ci" >> .env
+          echo "TIMEOUT_REQUISICAO=30" >> .env
+
+      # ----------------------------------------------------------
+      # 5. Smoke Tests — verificação rápida de sanidade
+      # ----------------------------------------------------------
+      - name: 💨 Executar Smoke Tests
+        run: |
+          pytest -m smoke \
+            --alluredir=reports/allure-results \
+            --reruns=3 \
+            --reruns-delay=2 \
+            -v \
+            --tb=short
+        continue-on-error: false
+
+      # ----------------------------------------------------------
+      # 6. Suite completa de testes
+      # ----------------------------------------------------------
+      - name: 🧪 Executar Suite Completa de Testes
+        run: |
+          # Se um marcador foi passado manualmente, usa ele; senão roda tudo
+          MARKER="${{ github.event.inputs.marcador }}"
+          if [ -n "$MARKER" ]; then
+            echo "▶️ Executando testes com marcador: $MARKER"
+            pytest -m "$MARKER" \
+              --alluredir=reports/allure-results \
+              --reruns=3 \
+              --reruns-delay=2 \
+              -v \
+              --tb=short
+          else
+            echo "▶️ Executando todos os testes"
+            pytest \
+              --alluredir=reports/allure-results \
+              --reruns=3 \
+              --reruns-delay=2 \
+              -v \
+              --tb=short
+          fi
+
+      # ----------------------------------------------------------
+      # 7. Upload dos artefatos de resultado Allure
+      # ----------------------------------------------------------
+      - name: 📤 Upload dos resultados Allure
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-results-${{ github.run_number }}
+          path: reports/allure-results/
+          retention-days: 30
+
+      # ----------------------------------------------------------
+      # 8. Geração e publicação do relatório Allure no GitHub Pages
+      # ----------------------------------------------------------
+      - name: 📊 Gerar relatório Allure
+        uses: simple-elf/allure-report-action@master
+        if: always()
+        with:
+          allure_results: reports/allure-results
+          allure_history: allure-history
+          keep_reports: 20
+
+      - name: 🚀 Publicar relatório no GitHub Pages
+        uses: peaceiris/actions-gh-pages@v3
+        if: always() && github.ref == 'refs/heads/main'
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: allure-history
+
+      # ----------------------------------------------------------
+      # 9. Resumo do pipeline no GitHub
+      # ----------------------------------------------------------
+      - name: 📝 Escrever resumo da execução
+        if: always()
+        run: |
+          echo "## 🧪 Resumo da Execução de Testes" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Informação | Valor |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| 🌿 Branch | \`${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| 👤 Autor | ${{ github.actor }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 🏃 Run | #${{ github.run_number }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 🎯 Marcador | ${{ github.event.inputs.marcador || 'todos' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| 📅 Data | $(date '+%d/%m/%Y %H:%M:%S') |" >> $GITHUB_STEP_SUMMARY

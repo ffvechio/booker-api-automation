@@ -1,0 +1,28 @@
+# ============================================================
+# Dependências do projeto de automação de testes
+# Instale com: pip install -r requirements.txt
+# ============================================================
+
+# Cliente HTTP para requisições às APIs
+requests==2.31.0
+
+# Framework de testes
+pytest==7.4.4
+
+# Plugin para reexecução automática em caso de falha
+pytest-rerunfailures==13.0
+
+# Plugin para geração de relatórios Allure
+allure-pytest==2.13.5
+
+# Validação de schemas JSON
+jsonschema==4.21.1
+
+# Suporte a variáveis de ambiente via arquivo .env
+python-dotenv==1.0.1
+
+# Utilitário para geração de dados falsos (útil em testes)
+faker==24.3.0
+
+# Melhor exibição de diffs em falhas
+deepdiff==7.0.1

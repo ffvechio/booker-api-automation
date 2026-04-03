@@ -1,0 +1,25 @@
+# Ambiente virtual Python
+venv/
+.venv/
+env/
+.env
+
+# Cache do Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Relatórios gerados
+reports/
+allure-history/
+*.xml
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
